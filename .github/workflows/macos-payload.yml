@@ -116,6 +116,17 @@ jobs:
           test "$LIMIT" -le 1023
           grep -q 'if len(line) > 1000:' scripts/unixnu/payload.py
           sed -i '' "s/if len(line) > 1000:/if len(line) > $LIMIT:/" scripts/unixnu/payload.py
+          # bmk-keyeast kernel patch 0017 accepts wildcard vmm-hide=* (hides the VM flag from every
+          # user process); the pinned framework argument charset predates the '*', so allow it.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('scripts/unixnu/payload.py')
+          s = p.read_text()
+          old = '(=[A-Za-z0-9_.,/\\-:=]+)?'
+          assert old in s, 'check_args charset not found'
+          p.write_text(s.replace(old, '(=[A-Za-z0-9_.,/\\-:=\\*]+)?'))
+          print('payload.py check_args: wildcard * allowed')
+          PY
           python3 unixnu defconfig tb710fu_macos_defconfig -D "$ROOT" --os "$PROFILE"
           python3 unixnu build payload -D "$ROOT" --os "$PROFILE" \
             --kernel "$KERNEL" \
