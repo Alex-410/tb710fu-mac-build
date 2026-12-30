@@ -15,6 +15,10 @@ on:
       prelink_run:
         description: macos-kernel.yml run id whose prelink artifact supplies kernel.macho
         required: false
+      prelink_repo:
+        description: repo that owns prelink_run (default this repo)
+        required: false
+        default: ''
       seed_run:
         description: macos-userdata.yml run id whose encrypted Data seed to use
         required: false
@@ -75,7 +79,7 @@ jobs:
           echo "OPENSSL=$(brew --prefix openssl@3)/bin/openssl" >> "$GITHUB_ENV"
       - name: Fetch and decrypt the inputs
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.PRELINK_TOKEN || github.token }}
           KEY: ${{ secrets.TB710FU_ARTIFACT_KEY }}
         run: |
           set -euo pipefail
@@ -85,7 +89,7 @@ jobs:
             PRELINK_RUN=$(python3 -c 'import json;print(json.load(open(".github/payload-request.json"))["prelink_run"])')
             SEED_RUN=$(python3 -c 'import json;print(json.load(open(".github/payload-request.json"))["seed_run"])')
           fi
-          gh run download "$PRELINK_RUN" -R "$GITHUB_REPOSITORY" -D .work/in/prelink
+          gh run download "$PRELINK_RUN" -R "${{ inputs.prelink_repo || github.repository }}" -D .work/in/prelink
           gh run download "$SEED_RUN" -R "$GITHUB_REPOSITORY" \
             -n "tb710fu-data-seed-$SEED_RUN" -D .work/in/seed
           mkdir -p .work/in/seed/plain
