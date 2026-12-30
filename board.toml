@@ -94,6 +94,12 @@ lba_bytes = 4096
 # the macOS Data seed (~21.8 MiB), the TrustCache (~451 KiB) and future addons while staying
 # inside the vendor_boot partition budget.
 size_mib = 86
+# VROOTB01 root-policy bundle rebuilt from the committed signed headers (tools/locked/diag/mkvroot.py,
+# sha256 49da45a7...). native-source-storage=1 needs it: only with this set does devicetree.py emit the
+# /chosen/memory-map/RootPolicies placeholder DarwinBoot fills, and without it the kernel panics in
+# native_source_root_policies_load before storage starts. The path is resolved from the payload
+# workflow's working directory (.work/UniXNU), which is two levels below this repository root.
+root_policies = "../../scripts/policies/26C5035r.vroot"
 # Canonical macOS 27.3 Desktop boot-args (single source of truth; tools/tb710fu_bootargs.py
 # reads this list so packaging never drops battery, GPU DVFS, 60 Hz vsync, touch, or panic guards).
 kernel_args = [
