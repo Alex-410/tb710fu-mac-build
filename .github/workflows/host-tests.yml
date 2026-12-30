@@ -1,0 +1,100 @@
+name: Host unit tests
+
+on:
+  push:
+    paths:
+      - 'package/**'
+      - 'tests/**'
+      - 'tools/**'
+      - 'patches/xnu/core/series'
+      - 'patches/xnu/platform/series'
+      - 'board.toml'
+      - 'scripts/run-host-tests.py'
+      - '.github/workflows/host-tests.yml'
+  pull_request:
+    paths:
+      - 'package/**'
+      - 'tests/**'
+      - 'tools/**'
+      - 'patches/xnu/core/series'
+      - 'patches/xnu/platform/series'
+      - 'board.toml'
+      - 'scripts/run-host-tests.py'
+      - '.github/workflows/host-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tb710fu-host-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Run host C/C++, Python, and static L1/boot-args tests
+        run: python3 scripts/run-host-tests.py --junit-out "${RUNNER_TEMP}/host-tests-junit.xml"
+      - name: Upload JUnit report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: host-tests-junit
+          path: ${{ runner.temp }}/host-tests-junit.xml
+          if-no-files-found: ignore
+
+  gpu-smmu:
+    # The GPU page-table kit with our targeted TLB invalidation, against the kit's own model.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test the compiled SMMU sources
+        run: |
+          set -euo pipefail
+          rev=$(sed -n "s/^ARMSMMU4K_COMMIT = '\(.*\)'$/\1/p" scripts/build-tb710fu-a750.py)
+          test -n "$rev"
+          git init -q "$RUNNER_TEMP/kit"
+          git -C "$RUNNER_TEMP/kit" fetch -q --depth 1 https://github.com/UniXNU/ArmSmmu4K.git "$rev"
+          git -C "$RUNNER_TEMP/kit" checkout -q FETCH_HEAD
+          python3 tests/check_smmu_views.py "$RUNNER_TEMP/kit"
+
+  native-metal:
+    # The pinned GPU driver with our patch: its own C++ (ASan/UBSan) and Rust tests.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch the pinned driver and apply our patches
+        run: |
+          set -euo pipefail
+          rev=$(python3 -c 'import json; print(json.load(open("upstream.lock.json"))["native_metal"]["commit"])')
+          git init -q "$RUNNER_TEMP/nm"
+          git -C "$RUNNER_TEMP/nm" fetch -q --depth 1 https://github.com/UniXNU/NativeMetal.git "$rev"
+          git -C "$RUNNER_TEMP/nm" checkout -q FETCH_HEAD
+          python3 - <<'PY' > "$RUNNER_TEMP/list"
+          import re, pathlib
+          t = pathlib.Path('scripts/build-tb710fu-native-metal-v2.py').read_text()
+          block = t[t.index('DEVICE_NATIVE_METAL_PATCHES = ('):]
+          print('\n'.join(re.findall(r'^    "(patches/native-metal/[^"]+)"', block[:block.index('\n)\n')], re.M)))
+          PY
+          test -s "$RUNNER_TEMP/list"
+          while read -r p; do git -C "$RUNNER_TEMP/nm" apply --verbose "$PWD/$p"; done < "$RUNNER_TEMP/list"
+      - name: C++ tests
+        run: cd "$RUNNER_TEMP/nm" && python3 tools/run_cpp_tests.py
+      - name: Rust tests
+        if: always()
+        run: cd "$RUNNER_TEMP/nm" && cargo test --workspace --no-fail-fast
