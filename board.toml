@@ -153,6 +153,9 @@ kernel_args = [
   "dpu-scanout=2",
   "wifi=5",
   "bt=4",
+  "outside-bs=0",
+  "outside-splash-tail=0",
+  "log=1",
 ]
 # Do not inject text-fixup0 for dyld_shared_cache_arm64e.03+0x5de1134 on 4 KiB XNU:
 # patching 1 of 4 pages inside a 16 KiB APFS decmpfs block triggers EAUTH (error 94)
@@ -204,7 +207,8 @@ chip_id = "0x6050"
 # hardware-proven sidecar booted 4/4 with this window). scripts/check-tb710fu-memory-map.py requires
 # the window to equal that run and dts/tb710fu.dts dram-size to cover it; 6 GiB only fits the 12 GiB
 # SKU (docs/MEMORY_MAP_12GB.md: "RAM_High is only 5 GiB" on 8 GiB).
-owned_memory_size = "0x140000000"
+persistent_data = true
+owned_memory_size = "0x180000000"
 # scratch-data.img is a DBRDISK1 packed Data seed (82 GiB logical). With plain RAMDisk DarwinBoot
 # expands it into the window and returns Out of Resources (device, 2026-12-24); PackedRAMDisk keeps
 # it packed for the native sparse block driver.
