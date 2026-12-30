@@ -2,6 +2,7 @@
 # images offline against the device's own dumps. Built from public sources only; no device data here.
 name: locked avbverify (Windows)
 on:
+  workflow_dispatch:
   push:
     branches: [locked-bl]
     paths: [tools/locked/avbverify.c, .github/workflows/locked-avbverify.yml]
